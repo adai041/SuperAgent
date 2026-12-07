@@ -927,3 +927,19 @@ plan（强）
 - W2L3 + W2L4 + 附录 E → MVP 2 的模型角色与授权
 - 4.4 + W1 → 以后做验收/作品时再读
 - Agent Loop → spine 稳定后单独学，不要混在 MVP 里
+
+### F.8 每完成一个功能的提醒协议
+
+每个 spine 功能做完，先停，不要直接开下一个：
+
+1. 写 `~/Fenbi/adai041-spine/docs/notes/<feature>.md`；
+2. 回答 5 个问题：
+   - SuperAgent 为什么这样做？
+   - 我简化了什么？
+   - 我漏了什么？
+   - 如果失败 / 重启 / 重复调用，会怎样？
+   - 这笔模型调用（或这个设计）值不值？
+3. 任一题答不上 → 按 `~/Fenbi/adai041-spine/docs/learning-gate.md` 里的「功能 ↔ 必读清单」回 SuperAgent 读对应类；
+4. 全部回答后，笔记标 `GATE: PASS`，再开下一个功能。
+
+功能清单、必读类、提醒模板都在 `docs/learning-gate.md`，不靠会话记忆。
