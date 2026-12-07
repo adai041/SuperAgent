@@ -608,12 +608,13 @@ AI 应该是你的「翻译 + 检索 + 架构讲解」，不是「代写答案�
 | 版本 | 安排 | 适合 |
 |---|---|---|
 | **5 周标准版（推荐）** | 第 0 周 3–5 天补 Java/Spring 最小集；之后每周 4 节，8–12 小时 | 客户端背景、Java 不熟、想系统补齐 |
+| **2 周快速入门** | 每天 2.5 小时，只走两条主链 + 控制面核心；见附录 D | 想先建立骨架、时间紧 |
 | 4 周压缩版 | 第 0 周用两个晚上过 0.1–0.2；之后每周 4 节，10–12 小时 | 时间紧、能边读边补 |
 | 核心路径 | 第 0 周 + W1 + W2 + 3.3 + 4.2 | 只理解执行内核与任务模型 |
 
 学习节奏建议：
 
-- 每个学习日 2 小时：40 分钟读入口，50 分钟追链路，30 分钟写结论/画图。
+- 每个学习日 2–2.5 小时：40 分钟读入口，50 分钟追链路，30 分钟写结论/画图。
 - 每周留 2 小时做整周串联，回答「本周通关」。
 - 第 0 周不要追求学完 Java，够读即可；读 16 节时遇到语法再回来查。
 
@@ -673,3 +674,86 @@ scripts/diff_build.sh <commit-id> -m "message"
 | W2 | 重启恢复哪些任务、依据是什么？模型路由如何降级？隔离边界覆盖到哪？ |
 | W3 | Chat/Task 边界？状态机怎么转？定时/API 触发共用哪条链？ |
 | W4 | Fast/Slow Path 分工？事件如何去重和审计？工具如何按 run 授权？换业务改哪里？ |
+
+## 附录 D：两周快速入门计划
+
+> 目标不是学完 16 节，而是**用两条主链把系统跑通、讲清、改一处**。默认每天 2.5 小时，两周约 35 小时；每天 4–5 小时可以把「跳过项」补上。
+
+### D.1 两周目标
+
+结束时应该能：
+
+- 画出 Chat / Task / Inbox 三条链路，讲清控制面和执行面的分界；
+- 解释任务状态、重启恢复、模型路由、MCP 授权这四件事；
+- 独立跑起来、看日志、定位一次失败；
+- 完成一个 ≤50 行的小改动（UI / 测试 / 文档任选），并能解释每一行。
+
+**不追求**：读完全部 21 个模块、搞懂所有 harness 检查、精通 Spring、从零写 Java。
+
+### D.2 每天固定节奏（2.5 小时）
+
+| 时间 | 做什么 |
+|---|---|
+| 30 min | 读当天入口：类头注释 + 1 个 endpoint + 1 个接口 |
+| 60 min | 追一条链路，记下 `file:line` |
+| 30 min | 画图或写 5 行结论 |
+| 30 min | 用 AI 提问、跑测试/curl 验证 |
+
+如果某天只有 1 小时：只读一个类头 + 追一个方法，保持连续性，别断。
+
+### D.3 第 1 周：跑通 + 两条主链
+
+| Day | 主题 | 读 / 做 | 完成标准 |
+|---|---|---|---|
+| **1** | 跑起来 | `README.md` 80–170、`scripts/run-local.sh`、`application.yml`；`mvn -T 1C clean install -DskipTests` + `scripts/run-local.sh` | 能注册公司、建 agent、发消息；知道端口/MySQL/数据目录/日志位置 |
+| **2** | 架构地图 | `pom.xml` 模块列表、`AGENTS.md` 分层表、`SuperAgentServerApplication` | 画出四块：Web/UI、控制面、执行面、数据层；标出 Chat/Task/Inbox 三个入口 |
+| **3** | Chat 入口 | `ChatController`（SSE 端点）、`ChatService`、`AgentService` | 发一条消息，抓 SSE 事件；说清「用户消息 → 一次 turn → 历史落库」 |
+| **4** | CLI 执行 | `JsonLineCliRunner`、`ClaudeCliAgentRunner`、`ClaudeStreamParser`、`CliProcesses` | 开 DEBUG 日志看子进程启动和 stdout 解析；按一次停止；说清 stop/timeout 路径 |
+| **5** | Task 入口 | `TaskController`、`TaskService` 的 public 方法、`TaskStatus` | 建一个 general/coding task，记录状态变化；画出状态机 |
+| **6** | 调度与恢复 | `TaskScheduler`、`TaskSessionPool`、`TaskWatchdog`、`TaskRecovery` | 跑 task → 杀服务 → 重启，观察恢复日志；说清哪些任务会恢复、依据是什么 |
+| **7** | 周复盘 + 交付 | `TaskController` 的 `diff/events/timing`、`TaskHarness`/`HarnessRun`、`coding/Workspace` 只看 worktree 生命周期 | 产出两张图（Chat、Task）；回答「D.5 十问」前 5 问 |
+
+**第 1 周跳过**：`CodingHarness` 全文、各 `*Checks` 正则、其他 CLI adapter 的参数拼接、UI 布局。
+
+### D.4 第 2 周：控制面 + 边界 + 动手
+
+| Day | 主题 | 读 / 做 | 完成标准 |
+|---|---|---|---|
+| **8** | 多租户与存储 | `SecurityConfig`、`TenantFilter`、`TenantContext`；用 `GlossaryController → MysqlGlossaryStore` 追一条最小链路 | 说清 company_id 在哪注入；知道加一张表要动哪些文件 |
+| **9** | 模型路由与成本 | `TaskModelRouter`、`ModelPriceService`、`RunMeter`/`UsageRecorder` | 找到某个 task 的 model choice 和 token 记录，手算一次成本；说清失败升档/降级 |
+| **10** | MCP 与授权 | `McpController`、`McpGrants`、`McpToolProvider`、`ProxyConfirmService` | 列出一次 chat 可见的工具集；说清 per-run token、CHAT/TASK/SUPER 范围和最坏情况 |
+| **11** | 事件与自动化 | `InboxEvent`、`TriageRules`、`InboxService`、`InboxProcessor`；`AutomationScheduler` + `AutomationController#trigger` | 跑 `TriageRules` 测试；curl 调一次 trigger；说清 Fast/Slow Path 和去重 |
+| **12** | 小改动 | 三选一：① UI 加一个标签/提示（`tasks.js`）② 给 `TriageRules` 加一个测试 ③ 补 `AGENTS.md` 的 glossary/handover | 用 AI 生成 → 你 review → 跑测试 → 本地 commit；能解释每一行 |
+| **13** | 设计取舍 | 读「三处课程概念 ≠ 仓库实现」；对照 `SuperAgent`/`Agent`/`Task`、`McpGrants`、`InboxEvent` | 写一页「为什么这样设计」，每条带 `file:line`；回答「D.5 十问」后 5 问 |
+| **14** | 演示与复盘 | 准备 5 分钟演示：问题 → 架构 → Chat → Task → 事件 → 取舍 | 录一遍/讲一遍；更新笔记；列出下一阶段想深入的 2 个点 |
+
+**第 2 周跳过**：飞书/钉钉 SDK 细节、OAuth 全流程、`ArticleChecks`/`SubtitleChecks` 的具体实现、Spring Security 过滤器链。
+
+### D.5 十个验收问题
+
+第 1 周结束前 5 问，第 2 周结束后 5 问：
+
+1. 为什么这个系统不是「聊天框 + 工具」？
+2. 控制面和执行面的分界线在哪几个类之间？
+3. 一次 Chat turn 从 SSE 到 CLI 子进程，中间经过哪些类？
+4. 任务状态有哪些？哪些转换会落库？
+5. 服务重启后，哪些任务会被恢复？「停滞」怎么判定？
+6. 一个任务怎么选模型？失败后怎么升档/降级？
+7. 一次 MCP 工具调用的授权范围是什么？token 什么时候失效？
+8. 事件如何从 IM 进来、如何去重、如何变成 Task？
+9. 研发任务和内容任务复用了哪些控制面能力？
+10. 如果让你加一个新任务类型，你会改哪些文件、不动哪些文件？
+
+能答出 8 个以上，两周目标就达到了。
+
+### D.6 10 小时极限版
+
+只做这 5 天：
+
+1. 跑起来 + 架构地图（Day 1–2）
+2. Chat 链路（Day 3）
+3. Task 状态 + 恢复（Day 5–6）
+4. 多租户 + MCP 授权（Day 8 + 10）
+5. 画两张图 + 回答十问（Day 14）
+
+适合先建立骨架，之后再按 16 节补细节。
