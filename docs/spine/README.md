@@ -1,7 +1,7 @@
 # Spine 第一版设计
 
 > 面向 `ape-uni-ios` 多仓 iOS 工作流的确定性编排层。
-> 这份文档是设计种子；正式代码建议放在独立仓 `~/Fenbi/spine`，不写进公司仓库。
+> 这份文档是设计种子；正式代码在独立仓 `~/Fenbi/adai041-spine`（GitHub private），不写进公司仓库。
 
 ## 1. 定位
 
@@ -202,7 +202,7 @@ spine doctor                            # 检查 token、CLI、仓库、Jenkins 
 
 ## 11. 待定
 
-- 正式代码放 `~/Fenbi/spine` 还是 `~/.config/adai041/spine`；
+- 正式代码已放 `~/Fenbi/adai041-spine`（GitHub private，MVP 0）；后续再决定是否拆更多工具。
 - GitLab 用 `glab` 还是 REST API；
 - Jenkins 是否有稳定的构建查询 API；
 - 是否需要把 `进度.md` 的 stage 表生成交给 Spine（建议先只读）。

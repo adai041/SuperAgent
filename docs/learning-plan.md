@@ -830,6 +830,7 @@ plan（强）
 
 - `docs/spine/README.md`：状态机、角色、事件、门禁、MVP 拆分
 - `docs/spine/spine.config.yaml`：`planner / worker / verifier / checker` 四角色、预算、升级顺序、检查命令
+- 代码仓：`~/Fenbi/adai041-spine`（GitHub private，MVP 0 已落地）
 
 ### E.7 通关问题
 
