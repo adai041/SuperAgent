@@ -839,3 +839,91 @@ plan（强）
 - 如何防止「验证成本超过执行成本」？
 - 哪些检查必须放在强模型之前？
 - 什么情况下应该停下来交给人，而不是继续重试？
+
+---
+
+## 附录 F：和 spine 并行的学习路径
+
+> 本附录是**当前执行顺序**；前面的 16 节周表是完整课程地图。计划当参考手册，不当打卡清单。
+> 代码仓：`~/Fenbi/adai041-spine`。
+
+### F.1 核心原则
+
+1. **写到哪，读到哪**：spine 做到哪个功能，就回 SuperAgent 读对应那一节，不提前通读。
+2. **每次只读 1–2 个类**：类头注释、public 方法签名、状态写入点；跳过 getter、JDBC 样板、Spring 细节。
+3. **三栏笔记**：每个功能写一篇 `docs/notes/<topic>.md`，三栏缺一不可：
+   - SuperAgent 怎么做的（`file:line`）
+   - 我怎么做的（`file:line`）
+   - 差异与原因（简化了什么、漏了什么、为什么）
+4. **不搬代码**：SuperAgent 是 Java + 多租户 + 企业产品；只借模式，不搬实现。
+
+### F.2 Spine 里程碑 ↔ SuperAgent 阅读
+
+| Spine 里程碑 | 回 SuperAgent 读什么 | 产出 |
+|---|---|---|
+| **MVP 1：task ledger + next + gate** | `TaskStatus`、`TaskService` 的状态写入点、`TaskController`、`TaskWatchdog`/`TaskRecovery`、`McpGrants`/`ProxyConfirm` | `task.json`、状态机、`spine next`、`spine gate` |
+| **MVP 1：事件接入** | `TriageRules`、`InboxService`、`AutomationScheduler`、`TaskController` 的 status/events | GitLab/Jenkins 事件、去重、`waitingOn` |
+| **MVP 2：模型角色** | 附录 E + `TaskModelSelector`、`TaskModelRouter`、`TaskModelChoice`、`RunMeter` | `planner/worker/verifier/checker`、预算、选择日志 |
+| **MVP 2：跨仓图** | `coding/Workspace`、`TaskHarness`/`HarnessRun`、`TaskController` 的 `diff` | 涉及仓、分支、MR、bump 顺序 |
+| **之后：Agent Loop** | DSH 原文 + 自己手写的最小 loop | 再决定要不要替换 CLI |
+
+### F.3 一个 4 周并行节奏
+
+- **Week 1**：spine MVP 1（task ledger + next + gate）；读 `TaskStatus`、`TaskWatchdog`、`TaskController`。
+- **Week 2**：spine 事件接入（GitLab/Jenkins/本地 git）；读 `TriageRules`、`InboxService`、`AutomationScheduler`。
+- **Week 3**：spine 模型角色 + 跨仓图；读附录 E、`TaskModelRouter`、`McpGrants`、`Workspace`。
+- **Week 4**：spine 联调 + 用真实迭代跑一遍；然后花 3–5 天手写最小 Agent Loop，再读 DSH。
+
+### F.4 现在可以跳过
+
+- W1 的产品定位、员工/管理员工作台
+- W2L1 各家 CLI 的参数拼接细节
+- article / subtitle harness、UI、多租户、飞书/钉钉连接器
+- Spring Security 过滤器链、Maven 插件细节
+
+等 spine 用到时再回来查。
+
+### F.5 对照笔记模板
+
+建议放在 `~/Fenbi/adai041-spine/docs/notes/<topic>.md`：
+
+```md
+# <topic>
+
+## SuperAgent 怎么做的
+- file:line：
+- 机制：
+- 为什么这样：
+
+## 我怎么做的
+- file:line：
+- 简化了什么：
+
+## 差异与原因
+- 场景差异：
+- 我漏了什么：
+- 如果失败 / 重启 / 重复调用会怎样：
+
+## 待验证
+- [ ] ...
+```
+
+### F.6 完成判据
+
+每做完一个 spine 功能，必须能回答：
+
+1. SuperAgent 为什么这样做？
+2. 我简化了什么？
+3. 我漏了什么？
+4. 如果失败、重启、重复调用，会怎样？
+5. 这笔模型调用值不值？
+
+答不上来，就回去读对应那一节，不要继续往下堆功能。
+
+### F.7 和 16 节的关系
+
+- W2L2 + W3L3 → MVP 1 的状态与恢复
+- W4L2 + W3L4 → MVP 1 的事件与自动化
+- W2L3 + W2L4 + 附录 E → MVP 2 的模型角色与授权
+- 4.4 + W1 → 以后做验收/作品时再读
+- Agent Loop → spine 稳定后单独学，不要混在 MVP 里
