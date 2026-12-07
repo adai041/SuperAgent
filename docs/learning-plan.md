@@ -757,3 +757,84 @@ scripts/diff_build.sh <commit-id> -m "message"
 5. 画两张图 + 回答十问（Day 14）
 
 适合先建立骨架，之后再按 16 节补细节。
+
+---
+
+## 附录 E：成本分层——强规划、便宜执行、强验收
+
+> 目标：强模型负责「想清楚」和「验得准」，便宜模型负责「干得多」；每一笔模型选择都能解释、能升级、能停止。
+
+### E.1 四种角色
+
+| 角色 | 用什么模型 | 做什么 | 什么时候用 |
+|---|---|---|---|
+| **Planner** | 强模型（默认/最强） | 读需求、拆任务、定验收标准、选仓和 commit 顺序 | 复杂任务、高风险变更、跨仓任务 |
+| **Worker** | 便宜的够用模型（如 DeepSeek V4.1 Flash） | 按 commit 写代码、跑构建、产出 diff | 普通执行 |
+| **Verifier** | 强模型，尽量与 Worker 不同 vendor | 看 diff + 验收标准 + 检查结果，决定 pass / rework / escalate | 代码审查、最终验收 |
+| **Checker** | 最便宜的其他模型 | 普通输出、摘要、格式、低风险检查 | 低风险、非代码产物 |
+
+关键不是「Router 永远强、Worker 永远便宜」，而是：
+
+- **复杂任务**（拆子任务、最后汇总、决定整体质量）不省钱，直接上强模型；
+- **普通任务**先选「该难度档位里最便宜且够用」的模型；
+- **失败才升档**，不是一开始就用贵的；
+- **验收分两档**：代码审查用强模型，普通检查用便宜模型。
+
+### E.2 SuperAgent 已经实现的部分
+
+| 能力 | 实现 | 证据 |
+|---|---|---|
+| 强模型做复杂任务的规划/汇总 | `strongest()`；复杂任务主任务优先用它 | `superagent-task/.../TaskService.java:1242`、`superagent-cost/.../TaskModelRouter.java:128` |
+| 便宜模型做执行 | `choose()` 选该档位最便宜且够用的模型 | `TaskModelRouter.java:70` |
+| 失败升档 | `escalate()` 向上一档；管理员固定模型时按固定集合升 | `TaskModelRouter.java:100` |
+| 强模型验收 | `reviewer(REVIEW)` 选最强模型，尽量跨 vendor | `TaskModelRouter.java:145`、`harness/coding/CodingHarness.java:583`、`harness/worktype/WorkTypeHarness.java:524` |
+| 便宜模型做轻检查 | `checker()` 选最便宜的另一个模型 | `TaskModelSelector.java`、`TaskService.java:2255` |
+| 选择可审计 | `TaskModelChoice` 记录 `by/difficulty/tier/model/judge/reasoning` | `superagent-core/.../task/TaskModelChoice.java` |
+| 验证不失控 | `ReviewLimits`（最大轮数/最大花费）+ `ReviewLoop.STUCK=2` | `ReviewLoop.java`、`TaskService` 的 `reviewLimits()` |
+
+两个值得抄的细节：
+
+1. **reviewer 不能和 doer 是同一个模型**：`TaskModelChoice.BY_REVIEWER` 的注释写明「另一个模型，最好不同 vendor」。同源模型容易一起犯同样的错。
+2. **review 有预算和停损**：同一问题连续 2 轮不解决、或轮数不降，就停下来交给人，不无限烧钱。
+
+### E.3 一个任务的推荐流程
+
+```
+plan（强）
+  → work（便宜，逐 commit）
+  → 确定性检查（xcodebuild / 测试 / sim fixture）
+  → verify（强，只看：计划 + 验收标准 + diff 摘要 + 检查结果 + 风险文件）
+  → pass / rework（回 worker）/ escalate（升档）/ human（人工确认）
+```
+
+**确定性检查放在强模型之前**：构建、测试、lint、fixture 能挡掉的，不要浪费强模型。强 verifier 只处理「机器判断不了」的部分。
+
+### E.4 省钱的关键
+
+- **别把整个 worker 会话喂给 verifier**：只给计划、验收标准、diff 摘要、检查结果、风险文件清单。
+- **按里程碑验**：commit 级用便宜 reviewer，MR/交付级才用强 verifier；不要每一步都上强模型。
+- **设置预算**：最大 review 轮数、最大 review 花费、每个 commit 最大重试次数。
+- **跨 vendor 验证**：worker 用 DeepSeek，verifier 用 Claude/GPT；同 vendor 容易共享盲区。
+- **失败升级而不是重跑**：便宜模型失败一次就升档，别用同一个模型反复试。
+
+### E.5 四个反模式
+
+1. **强 verifier 被便宜 worker 骗过**：便宜模型最擅长写「看起来合理」的代码。verifier 必须拿到可执行证据（build/test/diff），不能只读代码。
+2. **验证成本超过执行**：大 diff 全量喂强模型，可能比 worker 还贵。用摘要 + 风险点，不要全文。
+3. **同 vendor 互审**：同一个模型家族容易一起错。尽量跨 vendor。
+4. **所有任务都强规划**：普通任务让强模型做 plan 是浪费；只有复杂/高风险/跨仓任务才用 `strongest`。
+
+### E.6 落到 spine 的配置
+
+第一版设计见：
+
+- `docs/spine/README.md`：状态机、角色、事件、门禁、MVP 拆分
+- `docs/spine/spine.config.yaml`：`planner / worker / verifier / checker` 四角色、预算、升级顺序、检查命令
+
+### E.7 通关问题
+
+- `strongest`、`choose`、`escalate`、`reviewer`、`checker` 分别在什么时候用？
+- 为什么 reviewer 要尽量和 doer 不同 vendor？
+- 如何防止「验证成本超过执行成本」？
+- 哪些检查必须放在强模型之前？
+- 什么情况下应该停下来交给人，而不是继续重试？

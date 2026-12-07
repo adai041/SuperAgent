@@ -1,0 +1,183 @@
+# spine.config.yaml — 第一版设计，不是可运行配置
+# 模型名 / CLI 命令 / 路径按本机实际情况填写；token 不进本文件。
+
+version: 1
+
+project:
+  name: ape-uni-ios
+  workspace_root: "~/Fenbi"
+  main_repo: "ape-uni-ios"
+  iteration_dir: "docs/RequirementIteration"
+  spine_data_dir: "~/.local/share/spine/ape-uni-ios"
+
+# 四种角色：强规划、便宜执行、强验收、便宜检查。
+# 模型名是逻辑名，具体 provider/model 在 provider 里映射。
+roles:
+  planner:
+    purpose: "读需求与材料，拆任务，定验收标准，选仓和 commit 顺序"
+    model: "strong-default"          # 填你的强模型
+    cli: "claude"
+    when: "complex-or-high-risk"     # 复杂/高风险/跨仓任务才用
+    output: "plan.md + acceptance.md + repos[] + commits[]"
+
+  worker:
+    purpose: "按 commit 写代码，跑构建，产出 diff"
+    model: "deepseek-v4.1-flash"     # 便宜、够用
+    cli: "claude"                     # 或 codex / 对应 CLI
+    when: "normal"
+    output: "diff + build log + commit message"
+
+  verifier:
+    purpose: "看 diff + 验收标准 + 检查结果，决定 pass / rework / escalate"
+    model: "strong-default"
+    cli: "claude"
+    vendor_policy: "different-from-worker"   # 尽量跨 vendor
+    when: "after-deterministic-checks"
+    input:
+      - "plan.md"
+      - "acceptance.md"
+      - "diff_summary"
+      - "check_results"
+      - "risk_files"
+    output: "verdict + issues[] + evidence"
+
+  checker:
+    purpose: "普通输出、摘要、格式、低风险检查"
+    model: "cheapest-other"
+    cli: "claude"
+    when: "low-risk"
+    output: "pass/fail + note"
+
+# 选模策略，对应 SuperAgent 的 choose / escalate / strongest / reviewer / checker。
+model_policy:
+  complex_task_planner: "strongest"
+  normal_task_worker: "cheapest-capable"
+  failure_escalation: "up-one-tier"
+  code_review: "strongest-other-vendor"
+  plain_check: "cheapest-other"
+  # 同源盲区：verifier 不与 worker 同 model，也不优先同 vendor。
+  reviewer_must_differ_from_doer: true
+
+budgets:
+  max_review_rounds: 2
+  max_review_spend_usd: 5
+  max_worker_attempts_per_commit: 2
+  max_escalations_per_task: 2
+  stop_on_stuck: true
+  # 同一问题连续 2 轮不解决，就停，交给人。
+  stuck_rounds: 2
+
+# 阶段机；退出条件用确定性信号，不靠模型自述。
+stages:
+  - id: materials
+    next: research
+    exit: "材料表已读，或明确记为『用接口假设』"
+  - id: research
+    next: plan
+    exit: "repos[] 填好，plan 清单预填"
+  - id: plan
+    next: code
+    exit: "plan 已批准并落到迭代目录"
+    gate: plan_approved
+  - id: code
+    next: fixture
+    exit: "plan 清单完成，编译通过"
+    gate: commit_review
+  - id: fixture
+    next: testcase
+    exit: "该迭代全部 fixture 场景通过"
+  - id: testcase
+    next: presubmit
+    exit: "不一致/未实现修完或用户已定"
+  - id: presubmit
+    next: build
+    exit: "simplify + code review + 全量回归通过"
+    gate: pre_mr
+  - id: build
+    next: selftest
+    exit: "构建成功，拿到分发链接"
+    gate: bump_build
+  - id: selftest
+    next: mr
+    exit: "自测清单通过"
+    gate: selftest
+  - id: mr
+    next: archive
+    exit: "所有涉及仓的 MR 合入"
+    gate: mr_approved
+  - id: archive
+    next: null
+    exit: "迭代目录移到 归档/"
+
+gates:
+  plan_approved:
+    type: human
+    evidence: "plan 文件 + 批准记录"
+  commit_review:
+    type: cheap-reviewer
+    tool: "commit-gate-reviewer"
+  pre_mr:
+    type: deterministic-plus-strong-reviewer
+    tools: ["simplify", "code-review", "pre-mr-check", "gitlab-mr-reviewer"]
+  bump_build:
+    type: human
+    tools: ["cartfile-bump check", "bump-build"]
+  mr_approved:
+    type: human
+    tools: ["gitlab-mr"]
+  selftest:
+    type: human
+    evidence: "自测清单.md"
+
+# 确定性检查先跑；失败直接回 worker，不浪费强模型。
+checks:
+  build:
+    command: "xcodebuild -project Ape_uni.xcodeproj -scheme Ape_xc -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath /Volumes/Xcode/agent-dd/ape-uni-verify-dd CODE_SIGNING_ALLOWED=NO EXCLUDED_SOURCE_FILE_NAMES='*.xcassets' build"
+    log: "/tmp/ape-verify.log"
+    pass_when: "exit 0 and no 'error:' in log"
+  release_build:
+    when: "diff touches #if/#ifdef or imports near them"
+    command: "same as build with -configuration Release and a separate derivedDataPath"
+  fixtures:
+    tool: "sim-fixture-loop"
+    pass_when: "all fixture scenarios pass"
+  cartfile:
+    tool: "cartfile-bump check"
+    pass_when: "exit 0 before build"
+
+events:
+  local_git:
+    poll_seconds: 60
+    repos: "main + .FBSubProjects symlinks"
+  gitlab:
+    base_url: "https://gitlab.fenbilantian.com"
+    token_env: "GITLAB_TOKEN"
+    poll_seconds: 120
+  jenkins:
+    trigger_cmd: "jenkins-trigger-apeuni"
+    token_env: "JENKINS_TOKEN"
+  iteration_files:
+    watch:
+      - "进度.md"
+      - "plans/"
+      - "fixtures/"
+      - "测试用例对照.md"
+      - "自测清单.md"
+
+logging:
+  dir: "~/.local/share/spine/ape-uni-ios/logs"
+  model_choices: true        # 记录 role/model/vendor/tier/by/difficulty/reasoning/cost
+  events: true
+  stage_timing: true         # 用于量化「不顺畅」卡在哪一段
+
+safety:
+  auto_push: false
+  auto_merge: false
+  auto_package: false
+  modify_company_repo: false
+  high_risk_requires_human: true
+  high_risk_paths:
+    - "支付"
+    - "权限"
+    - "数据迁移"
+    - "登录"
